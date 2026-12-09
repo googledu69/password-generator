@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Password Generator</title>
+  <!-- Load Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Load Inter & JetBrains Mono fonts for clean UI and crisp monospace password output -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet"
+  />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Arial', 'sans-serif'],
+            mono: ['JetBrains Mono', 'Courier New', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="bg-[#111111] text-white min-h-screen flex items-center justify-center p-4 font-sans antialiased selection:bg-[#0099FF] selection:text-white">
+  <!-- Main Centered Utility Card -->
+  <main
+    class="w-full max-w-[460px] bg-[#161616] border border-[#262626] rounded-xl px-6 py-8 sm:px-8 sm:py-9 shadow-2xl text-center"
+    aria-labelledby="app-title"
+  >
+    <!-- Heading & Subtitle -->
+    <header class="mb-6">
+      <h1
+        id="app-title"
+        class="text-xl sm:text-2xl font-bold tracking-wide uppercase text-white"
+      >
+        PASSWORD GENERATOR
+      </h1>
+      <p class="mt-1.5 text-sm text-[#B0B0B0]">
+        Generate strong passwords for your accounts
+      </p>
+    </header>
+
+    <!-- Read-Only Monospace Password Display Field -->
+    <div class="mb-6">
+      <label for="password-display" class="sr-only">Generated Password</label>
+      <input
+        id="password-display"
+        type="text"
+        readonly
+        value="Click Generate"
+        aria-live="polite"
+        class="w-full bg-[#1E1E1E] border border-[#333333] focus:border-[#0099FF] focus:outline-none rounded-lg py-3 px-4 text-center font-mono text-base sm:text-lg text-white tracking-wider transition-colors cursor-text"
+      />
+    </div>
+
+    <!-- Primary Action Buttons -->
+    <div class="flex items-center justify-center gap-3 mb-3">
+      <button
+        id="generate-btn"
+        type="button"
+        class="flex-1 bg-[#0099FF] hover:bg-[#007ACC] active:bg-[#0066AA] text-white font-bold text-sm sm:text-base py-2.5 px-5 rounded-lg transition-colors duration-150 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0099FF] focus:ring-offset-2 focus:ring-offset-[#161616]"
+      >
+        Generate
+      </button>
+
+      <button
+        id="copy-btn"
+        type="button"
+        class="flex-1 bg-[#0099FF] hover:bg-[#007ACC] active:bg-[#0066AA] text-white font-bold text-sm sm:text-base py-2.5 px-5 rounded-lg transition-colors duration-150 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0099FF] focus:ring-offset-2 focus:ring-offset-[#161616]"
+      >
+        Copy
+      </button>
+    </div>
+
+    <!-- Navigation Button to Password Strength Checker -->
+    <div>
+      <a
+        id="checker-link-btn"
+        href="strength-checker.html"
+        class="w-full inline-flex items-center justify-center bg-[#1E1E1E] hover:bg-[#2A2A2A] active:bg-[#333333] border border-[#333333] hover:border-[#0099FF] text-white font-semibold text-sm sm:text-base py-2.5 px-4 rounded-lg transition-colors duration-150 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0099FF] focus:ring-offset-2 focus:ring-offset-[#161616]"
+      >
+        Go to Password Strenght Checker
+      </a>
+    </div>
+
+    <!-- Subtle Inline Notification Box (for preview environments without strength-checker.html) -->
+    <div
+      id="nav-notice"
+      role="alert"
+      class="hidden mt-4 rounded-lg bg-[#1E1E1E] border border-[#0099FF]/50 px-3.5 py-2.5 text-xs text-[#B0B0B0] leading-relaxed"
+    >
+      <span class="text-white font-semibold">Navigation note:</span>
+      <code>strength-checker.html</code> wasn't found in this preview sandbox. Save both files in the same folder or GitHub repository to switch directly between pages.
+    </div>
+  </main>
+
+  <script>
+    const DEFAULT_PLACEHOLDER = 'Click Generate';
+    const PASSWORD_LENGTH = 20;
+
+    // Character sets matching Python's string.ascii_lowercase, ascii_uppercase, digits, and punctuation
+    const LOWERCASE = 'abcdefghijklmnopqrstuvwxyz';
+    const UPPERCASE = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const DIGITS = '0123456789';
+    const PUNCTUATION = '!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~';
+    const ALPHABET = LOWERCASE + UPPERCASE + DIGITS + PUNCTUATION;
+
+    // DOM Element References
+    const passwordDisplay = document.getElementById('password-display');
+    const generateBtn = document.getElementById('generate-btn');
+    const copyBtn = document.getElementById('copy-btn');
+    const checkerLinkBtn = document.getElementById('checker-link-btn');
+    const navNotice = document.getElementById('nav-notice');
+
+    let copyTimeoutId = null;
+
+    /**
+     * Returns a cryptographically secure random integer in [0, maxExclusive)
+     * using window.crypto.getRandomValues with unbiased rejection sampling.
+     */
+    function secureRandomInt(maxExclusive) {
+      if (!Number.isInteger(maxExclusive) || maxExclusive <= 0) {
+        throw new Error('maxExclusive must be a positive integer.');
+      }
+      const uint32Max = 0x100000000;
+      const limit = uint32Max - (uint32Max % maxExclusive);
+      const buffer = new Uint32Array(1);
+      let randomValue;
+
+      do {
+        window.crypto.getRandomValues(buffer);
+        randomValue = buffer[0];
+      } while (randomValue >= limit);
+
+      return randomValue % maxExclusive;
+    }
+
+    /**
+     * Picks a single random character from the given string using secureRandomInt.
+     */
+    function secureChoice(chars) {
+      return chars[secureRandomInt(chars.length)];
+    }
+
+    /**
+     * Shuffles an array in-place using a cryptographically secure Fisher-Yates algorithm.
+     */
+    function secureShuffle(array) {
+      for (let i = array.length - 1; i > 0; i--) {
+        const j = secureRandomInt(i + 1);
+        const temp = array[i];
+        array[i] = array[j];
+        array[j] = temp;
+      }
+      return array;
+    }
+
+    /**
+     * Generates a 20-character cryptographically secure password containing at least
+     * one lowercase letter, one uppercase letter, one digit, and one punctuation symbol.
+     */
+    function generatePassword(length = PASSWORD_LENGTH) {
+      if (length < 4) {
+        throw new Error('Password length must be at least 4 characters.');
+      }
+
+      const guaranteed = [
+        secureChoice(LOWERCASE),
+        secureChoice(UPPERCASE),
+        secureChoice(DIGITS),
+        secureChoice(PUNCTUATION),
+      ];
+
+      const remaining = [];
+      for (let i = 0; i < length - 4; i++) {
+        remaining.push(secureChoice(ALPHABET));
+      }
+
+      const combined = guaranteed.concat(remaining);
+      secureShuffle(combined);
+      return combined.join('');
+    }
+
+    /**
+     * Handles clicking the Generate button and updates the display field.
+     */
+    function handleGenerate() {
+      try {
+        const newPassword = generatePassword(PASSWORD_LENGTH);
+        passwordDisplay.value = newPassword;
+
+        if (copyTimeoutId) {
+          clearTimeout(copyTimeoutId);
+          copyTimeoutId = null;
+          copyBtn.textContent = 'Copy';
+        }
+      } catch (error) {
+        console.error('Failed to generate password:', error);
+        passwordDisplay.value = 'Generation error';
+      }
+    }
+
+    /**
+     * Copies the generated password to the clipboard using document.execCommand('copy')
+     * and briefly switches the Copy button text to "Copied!".
+     */
+    function handleCopy() {
+      const currentValue = passwordDisplay.value;
+      if (
+        !currentValue ||
+        currentValue === DEFAULT_PLACEHOLDER ||
+        currentValue === 'Generation error'
+      ) {
+        return;
+      }
+
+      try {
+        passwordDisplay.select();
+        passwordDisplay.setSelectionRange(0, currentValue.length);
+        const copied = document.execCommand('copy');
+
+        window.getSelection()?.removeAllRanges();
+        passwordDisplay.blur();
+
+        if (copied) {
+          if (copyTimeoutId) {
+            clearTimeout(copyTimeoutId);
+          }
+          copyBtn.textContent = 'Copied!';
+          copyTimeoutId = setTimeout(() => {
+            copyBtn.textContent = 'Copy';
+            copyTimeoutId = null;
+          }, 1500);
+        }
+      } catch (error) {
+        console.error('Failed to copy password:', error);
+      }
+    }
+
+    /**
+     * Handles navigation to strength-checker.html, gracefully showing a note
+     * if opened in an isolated preview sandbox where strength-checker.html doesn't exist.
+     */
+    async function handleCheckerNavigation(event) {
+      const isSandboxPreview =
+        window.location.protocol === 'blob:' ||
+        window.location.protocol === 'data:' ||
+        window.location.href === 'about:srcdoc';
+
+      if (isSandboxPreview) {
+        event.preventDefault();
+        navNotice.classList.remove('hidden');
+        return;
+      }
+
+      if (window.location.protocol.startsWith('http')) {
+        event.preventDefault();
+        try {
+          const response = await fetch('strength-checker.html', { method: 'HEAD' });
+          if (response.ok) {
+            window.location.href = 'strength-checker.html';
+          } else {
+            navNotice.classList.remove('hidden');
+          }
+        } catch (err) {
+          navNotice.classList.remove('hidden');
+        }
+      }
+    }
+
+    // Event Listeners
+    generateBtn.addEventListener('click', handleGenerate);
+    copyBtn.addEventListener('click', handleCopy);
+    checkerLinkBtn.addEventListener('click', handleCheckerNavigation);
+
+    passwordDisplay.addEventListener('click', () => {
+      if (passwordDisplay.value !== DEFAULT_PLACEHOLDER) {
+        passwordDisplay.select();
+      }
+    });
+  </script>
+</body>
+</html>
